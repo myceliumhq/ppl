@@ -45,8 +45,8 @@ See `ppl <command> --help` for flags on any command, or the bundled skill
 `ppl search` is full-text/lexical by default. Optional semantic search is available as a separate
 sidecar, `ppl-semanticd` -- this package's own binary, built on
 [`@myceliumhq/semanticd`](https://github.com/myceliumhq/semanticd) with this repo's paperless-ngx
-adapter wired in directly. Run it alongside your paperless-ngx instance and it syncs a local
-vector index:
+adapter wired in directly. Run it alongside your paperless-ngx instance and it syncs a SQLite
+vector index by default:
 
 ```bash
 export PAPERLESS_URL=https://paperless.example.com
@@ -55,6 +55,11 @@ export EMBEDDING_PROVIDER=local   # zero-API-key CPU model; or openai-compatible
 
 ppl-semanticd   # or: npx -p @myceliumhq/ppl ppl-semanticd
 ```
+
+To use PostgreSQL instead, enable pgvector 0.5.0 or later with `CREATE EXTENSION vector`, and set
+`SEMANTICD_POSTGRES_URL` to the database connection URL. Use a dedicated database or schema per
+index. This overrides `SEMANTICD_INDEX_PATH`; switching backends does not migrate the old index,
+and the new one is populated by syncing. See semanticd's README for all configuration options.
 
 Or as a container: `ghcr.io/myceliumhq/ppl-semanticd:<version>` (built from `Dockerfile.semanticd`,
 published on every tagged release). Once it's running, point both the CLI and the standalone MCP
