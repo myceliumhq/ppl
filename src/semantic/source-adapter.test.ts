@@ -52,7 +52,7 @@ describe("createPaperlessSourceAdapter", () => {
         handle: (req) => {
           const page = new URL(req.url).searchParams.get("page");
           if (page === "2") {
-            return page1([{ id: 2, modified: "2026-01-01T00:00:00Z", content: "second" }], null);
+            return page1([{ id: 2, modified: "2026-01-02T00:00:00Z", content: "second" }], null);
           }
           return page1(
             [{ id: 1, modified: "2026-01-02T00:00:00Z", content: "first" }],
@@ -68,7 +68,7 @@ describe("createPaperlessSourceAdapter", () => {
 
     expect(items).toHaveLength(2);
     expect(items[0]).toMatchObject({ id: 1, modifiedAt: "2026-01-02T00:00:00Z" });
-    expect(items[1]).toMatchObject({ id: 2, modifiedAt: "2026-01-01T00:00:00Z" });
+    expect(items[1]).toMatchObject({ id: 2, modifiedAt: "2026-01-02T00:00:00Z" });
     // A real hex-encoded sha256 digest, not the raw content.
     expect(items[0]?.contentHash).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -90,7 +90,36 @@ describe("createPaperlessSourceAdapter", () => {
     // Ascending, not descending -- @myceliumhq/index's sync loop sets its
     // resumption watermark to the last item of each processed page, which
     // is only a valid resumption point in ascending order.
-    expect(url.searchParams.get("ordering")).toBe("modified");
+    expect(url.searchParams.get("ordering")).toBe("modified,id");
+  });
+
+  it.each([
+    { results: null },
+    { results: [null] },
+    { results: [{ modified: "2026-01-01T00:00:00Z" }] },
+  ])("rejects malformed document lists rather than silently skipping them: %j", async (body) => {
+    stubFetch([{ test: (p) => p === "/api/documents/", handle: () => body }]);
+    const sourceAdapter = adapter();
+    await expect(collect(sourceAdapter.listChanged(undefined))).rejects.toThrow("Invalid document");
+    await expect(
+      collect(sourceAdapter.listAllIds?.() ?? (async function* () {})()),
+    ).rejects.toThrow("Invalid document");
+  });
+
+  it("rejects an empty page that claims more pages exist", async () => {
+    stubFetch([
+      {
+        test: (p) => p === "/api/documents/",
+        handle: () => ({ results: [], next: `${BASE_URL}/api/documents/?page=2` }),
+      },
+    ]);
+    const sourceAdapter = adapter();
+    await expect(collect(sourceAdapter.listChanged(undefined))).rejects.toThrow(
+      "Empty document page",
+    );
+    await expect(
+      collect(sourceAdapter.listAllIds?.() ?? (async function* () {})()),
+    ).rejects.toThrow("Empty document page");
   });
 
   it("two documents with identical content hash the same, different content hashes differently", async () => {
