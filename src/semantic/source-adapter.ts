@@ -33,14 +33,15 @@ export function createPaperlessSourceAdapter(
       // sync.ts's own doc comment) -- descending order would set the
       // watermark to the oldest doc in each page instead of the newest,
       // permanently excluding everything older than the very first backfill
-      // page the moment modified__gte is applied.
+      // page the moment modified__gte is applied. The id tie-breaker makes
+      // ordering deterministic, but offset pagination is not a snapshot.
       let page = 1;
       while (true) {
         const result = unwrap(
           await client.GET("/api/documents/", {
             params: {
               query: {
-                ordering: "modified",
+                ordering: "modified,id",
                 modified__gte: since,
                 page,
                 page_size: MAX_PAGE_SIZE,
@@ -50,13 +51,17 @@ export function createPaperlessSourceAdapter(
           }),
         );
 
-        const rows = Array.isArray(result.results)
-          ? (result.results as Record<string, unknown>[])
-          : [];
-        if (rows.length === 0) return;
+        if (!Array.isArray(result.results)) throw new Error("Invalid document list response");
+        const rows = result.results as Record<string, unknown>[];
+        if (rows.length === 0) {
+          if (result.next) throw new Error("Empty document page has a next page");
+          return;
+        }
 
         for (const doc of rows) {
-          if (typeof doc.id !== "number" || typeof doc.modified !== "string") continue;
+          if (!doc || typeof doc.id !== "number" || typeof doc.modified !== "string") {
+            throw new Error("Invalid document in changed list");
+          }
           const content = typeof doc.content === "string" ? doc.content : "";
           contentCache.set(doc.id, content);
           yield { id: doc.id, contentHash: hashContent(content), modifiedAt: doc.modified };
@@ -90,13 +95,16 @@ export function createPaperlessSourceAdapter(
           }),
         );
 
-        const rows = Array.isArray(result.results)
-          ? (result.results as Record<string, unknown>[])
-          : [];
-        if (rows.length === 0) return;
+        if (!Array.isArray(result.results)) throw new Error("Invalid document list response");
+        const rows = result.results as Record<string, unknown>[];
+        if (rows.length === 0) {
+          if (result.next) throw new Error("Empty document page has a next page");
+          return;
+        }
 
         for (const doc of rows) {
-          if (typeof doc.id === "number") yield doc.id;
+          if (!doc || typeof doc.id !== "number") throw new Error("Invalid document in ID list");
+          yield doc.id;
         }
 
         if (!result.next) return;
