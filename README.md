@@ -64,8 +64,9 @@ and the new one is populated by syncing. See semanticd's README for all configur
 Experimental only: `PPL_SEMANTIC_SYNC_MODE=add-only` selects bounded add-only recovery and requires
 a compatible semanticd and index; the binary refuses to start without semanticd's
 `ADD_ONLY_RECOVERY_API = 1` capability marker. It retains deleted or inaccessible index data. Query
-checks use the configured Paperless token, not the HTTP caller's identity: do not expose the sidecar
-without caller-specific authorization. Do not mix this mode with legacy index writers.
+checks use the configured Paperless token, not the HTTP caller's identity. The HTTP server has no
+authentication; isolate it at the network boundary or provide external authorization. Do not mix
+this mode with legacy index writers.
 Each recovery batch fetches the complete visible ID list from Paperless API v9, which is deprecated
 and may require substantial memory; the index's batch bound does not bound that request.
 
