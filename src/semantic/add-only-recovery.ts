@@ -27,9 +27,7 @@ export function createPaperlessAddOnlyRecovery(clientPromise: Promise<PaperlessC
         params: { query: { ordering: "id", page_size: 1, fields: ["id"] } },
       });
       const result = unwrap(response);
-      if (response.response.headers.get("X-Api-Version") !== "9") {
-        throw new Error("Paperless API version 9 is required for recovery");
-      }
+      // X-Api-Version advertises the server's latest version, not the negotiated v9.
       // shortcut: v9 returns every visible ID in one response; use a cursor API if Paperless adds one.
       const ids: unknown = (result as { all?: unknown }).all;
       if (!Array.isArray(ids) || ids.some((id) => !Number.isSafeInteger(id) || id < 1)) {

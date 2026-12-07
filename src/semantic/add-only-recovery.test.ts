@@ -78,15 +78,50 @@ it("resumes through fresh full ID snapshots and catches late lower IDs in a new 
   expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 
+it.each(["9", "10"])("accepts a v9 snapshot when the server advertises API %s", async (version) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (request: Request) => {
+      expect(request.headers.get("accept")).toBe("application/json; version=9");
+      return response({ all: [3, 1], results: [], next: null }, 200, version);
+    }),
+  );
+  expect(await collect(adapter().listAll(undefined))).toEqual([
+    { id: 1, cursor: "1" },
+    { id: 3, cursor: "3" },
+  ]);
+});
+
 it.each([
   { body: { results: [] }, version: "9" },
   { body: { all: [1, 1] }, version: "9" },
   { body: { all: [Number.MAX_SAFE_INTEGER + 1] }, version: "9" },
-  { body: { all: [1] }, version: "10" },
-])("fails closed on an invalid snapshot or API version", async ({ body, version }) => {
+  { body: { all: [0] }, version: "10" },
+  { body: { all: [-1] }, version: "10" },
+  { body: { all: [1.5] }, version: "10" },
+  { body: { all: ["1"] }, version: "10" },
+  { body: { all: null }, version: "10" },
+  { body: { all: [1, 1] }, version: "10" },
+])("fails closed on an invalid snapshot", async ({ body, version }) => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => response(body, 200, version)),
+  );
+  await expect(collect(adapter().listAll(undefined))).rejects.toThrow();
+});
+
+it.each([400, 401, 406, 503])("rejects HTTP %s even with a valid ID list", async (status) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => response({ all: [1] }, status, "10")),
+  );
+  await expect(collect(adapter().listAll(undefined))).rejects.toThrow("paperless-ngx API error");
+});
+
+it("rejects malformed JSON", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{", { headers: { "content-type": "application/json" } })),
   );
   await expect(collect(adapter().listAll(undefined))).rejects.toThrow();
 });

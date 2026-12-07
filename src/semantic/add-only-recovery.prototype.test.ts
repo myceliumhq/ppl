@@ -11,7 +11,7 @@ it("works with the add-only index without deleting on 404", async () => {
     if (url.pathname === "/api/documents/") {
       return Response.json(
         { all: ids, results: [], next: null },
-        { headers: { "X-Api-Version": "9" } },
+        { headers: { "X-Api-Version": "10" } },
       );
     }
     const id = Number(url.pathname.split("/")[3]);
